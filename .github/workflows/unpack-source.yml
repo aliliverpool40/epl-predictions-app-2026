@@ -1,0 +1,46 @@
+name: Extract project source archive
+
+on:
+  push:
+    paths:
+      - "epl-predictions-source.zip"
+      - ".github/workflows/unpack-source.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Extract source safely
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          archive = Path("epl-predictions-source.zip")
+          destination = Path(".")
+          with ZipFile(archive) as z:
+              for info in z.infolist():
+                  target = (destination / info.filename).resolve()
+                  if not target.is_relative_to(destination.resolve()):
+                      raise SystemExit(f"Unsafe archive path: {info.filename}")
+              z.extractall(destination)
+          PY
+      - name: Commit extracted project files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Extract uploaded EPL predictions app source"
+            git push
+          else
+            echo "No extracted changes to commit."
+          fi
